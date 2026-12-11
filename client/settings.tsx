@@ -1,8 +1,14 @@
 import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import React from "react";
 import { Text, View } from "react-native";
-import { genuiSettings } from "../shared/settings";
+import { genuiSettings, type MobileTableLayout } from "../shared/settings";
+
+const MOBILE_TABLE_OPTIONS: readonly { label: string; value: MobileTableLayout }[] = [
+  { label: "Stack wide tables as cards (wrap <= 2 cols)", value: "stack" },
+  { label: "Wrap all columns to fit screen", value: "wrap" },
+  { label: "Horizontal scroll (original)", value: "scroll" },
+];
 
 export function GenUiSettingsScreen({ theme }: PluginSurfaceProps) {
   const settings = useSettings(genuiSettings);
@@ -36,6 +42,20 @@ export function GenUiSettingsScreen({ theme }: PluginSurfaceProps) {
             value={values.autoInstructions}
             onValueChange={(autoInstructions) => {
               void save({ ...values, autoInstructions }, revision);
+            }}
+          />
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Tables on mobile">
+        <SettingsCard>
+          <SettingsSelect
+            label="Mobile table layout"
+            hint="Avoid sideways scrolling on phones by stacking wide tables into cards or wrapping columns to fit the screen."
+            value={values.mobileTableLayout}
+            options={MOBILE_TABLE_OPTIONS}
+            onValueChange={(mobileTableLayout) => {
+              void save({ ...values, mobileTableLayout }, revision);
             }}
           />
         </SettingsCard>

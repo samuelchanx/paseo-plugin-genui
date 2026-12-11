@@ -178,7 +178,7 @@ export function Badge({ props }: { props: Props }) {
       }}
     >
       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
-      <RNText style={{ color, fontSize: 11.5, fontWeight: "500" }}>{label}</RNText>
+      <RNText style={{ color, fontSize: 11.5, fontWeight: "500", flexShrink: 1 }}>{label}</RNText>
     </View>
   );
 }

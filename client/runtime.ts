@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { createContext, useCallback, useContext, useState } from "react";
 import type { Action, Value } from "../shared/core/types";
 import type { Tone } from "../shared/logic/values";
+import type { MobileTableLayout } from "../shared/settings";
 import type { QueuedReply } from "./reply-queue";
 import { readStorage, writeStorage } from "./web";
 
@@ -34,6 +35,7 @@ export interface UiRuntime {
   theme: PluginTheme;
   compact: boolean;
   platform: "ios" | "android" | "web";
+  mobileTableLayout?: MobileTableLayout;
 }
 
 export const UiRuntimeContext = createContext<UiRuntime | null>(null);

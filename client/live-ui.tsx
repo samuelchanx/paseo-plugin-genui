@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { openExternalUrl, usePaseo, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { openExternalUrl, usePaseo, useSettings, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon, copyText, useRevealedText, useToast } from "@getpaseo/plugin/client/react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +20,7 @@ import { composeReply } from "../shared/logic/reply";
 import { RenderNodes } from "./render";
 import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
 import { UiRuntimeContext, type UiRuntime } from "./runtime";
+import { genuiSettings } from "../shared/settings";
 import { canRenderWebIframe, mountSandboxedAppIframe, openWorkspaceFile, readStorage, writeStorage } from "./web";
 
 function readStoredValues(storageKey: string): Record<string, Value> {
@@ -74,6 +75,8 @@ export function LiveUi({
   footerLabel?: string;
 }) {
   const toast = useToast();
+  const settings = useSettings(genuiSettings);
+  const mobileTableLayout = settings.status === "ready" ? settings.values.mobileTableLayout : "stack";
   const initial = useMemo(() => initialState(program, data), [program, data]);
   const [changed, setChanged] = useState(() => readStoredValues(stateKey));
   const state = useMemo(
@@ -161,6 +164,7 @@ export function LiveUi({
       theme,
       compact,
       platform,
+      mobileTableLayout,
       async run(actions) {
         try {
           for (const action of actions) await runAction(action);
@@ -186,6 +190,7 @@ export function LiveUi({
       theme,
       compact,
       platform,
+      mobileTableLayout,
       runAction,
       toast,
     ],

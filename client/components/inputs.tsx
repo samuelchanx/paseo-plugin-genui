@@ -39,6 +39,7 @@ import {
 } from "../../shared/logic/values";
 import { ErrorLine, RenderNodes, type GroupedButton } from "../node-renderer";
 import { propsKey, useUiRuntime } from "../runtime";
+import { resolveTableLayout } from "../../shared/settings";
 import { useItemFeedback } from "./feedback";
 import { LoadedImageView } from "./content";
 
@@ -734,103 +735,161 @@ export function Swatches({ props }: { props: Props }) {
 }
 
 export function EditableTable({ props }: { props: Props }) {
-  const { theme, setValue } = useUiRuntime();
+  const { theme, compact, mobileTableLayout, setValue } = useUiRuntime();
   const binding = isBinding(props.value) ? props.value : null;
   if (!binding) return <ErrorLine message="EditableTable expects a $state binding" />;
   const rows = tableRows(binding.value);
   if (rows === null) return <ErrorLine message="EditableTable state must be a list of objects" />;
   const columns = tableColumns(props.columns, rows);
   const label = optionalText(props.label);
+  const layoutMode = resolveTableLayout(compact, mobileTableLayout, columns.length);
+  const effectiveMode = layoutMode === "stack" && rows.length === 0 ? "wrap" : layoutMode;
 
-  return (
-    <View style={{ gap: 6 }}>
-      <FieldLabel label={label} />
-      <ScrollView horizontal>
-        <View
-          style={{
-            borderRadius: 8,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-            overflow: "hidden",
-            minWidth: "100%",
-          }}
+  const renderCellInput = (row: (typeof rows)[number], rIdx: number, col: (typeof columns)[number]) => {
+    const cellVal = row[col.key] ?? null;
+    if (col.type === "boolean") {
+      return (
+        <Pressable
+          onPress={() => setValue(binding.name, setCell(rows, rIdx, col.key, !cellVal))}
+          style={{ paddingVertical: 4 }}
         >
+          <CheckBox checked={Boolean(cellVal)} />
+        </Pressable>
+      );
+    }
+    return (
+      <TextInput
+        defaultValue={cellVal === null ? "" : String(cellVal)}
+        onChangeText={(txt) => {
+          if (col.type === "number") {
+            const parsed = parseNumberInput(txt);
+            if (parsed !== undefined) {
+              setValue(binding.name, setCell(rows, rIdx, col.key, parsed));
+            }
+          } else {
+            setValue(binding.name, setCell(rows, rIdx, col.key, txt));
+          }
+        }}
+        style={{
+          color: theme.colors.foreground,
+          fontSize: 12.5,
+          paddingHorizontal: 6,
+          paddingVertical: 4,
+          borderRadius: 4,
+          backgroundColor: theme.colors.surface2,
+          minWidth: 0,
+        }}
+      />
+    );
+  };
+
+  const gridBoxStyle = {
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.colors.border,
+    overflow: "hidden" as const,
+    ...(effectiveMode === "scroll" ? { minWidth: "100%" as const } : { width: "100%" as const }),
+  };
+
+  const colStyle =
+    effectiveMode === "scroll"
+      ? { width: 130, paddingHorizontal: 8, paddingVertical: 6 }
+      : { flex: 1, minWidth: 0, paddingHorizontal: 6, paddingVertical: 5 };
+
+  const tableContent =
+    effectiveMode === "stack" ? (
+      <View style={gridBoxStyle}>
+        {rows.map((row, rIdx) => (
           <View
+            key={rIdx}
             style={{
-              flexDirection: "row",
-              backgroundColor: theme.colors.surface2,
-              borderBottomWidth: StyleSheet.hairlineWidth,
-              borderBottomColor: theme.colors.border,
+              paddingHorizontal: 10,
+              paddingVertical: 9,
+              gap: 8,
+              backgroundColor: rIdx % 2 === 1 ? theme.colors.surface2 : undefined,
+              borderTopWidth: rIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
             }}
           >
-            {columns.map((col) => (
-              <View key={col.key} style={{ width: 130, paddingHorizontal: 8, paddingVertical: 6 }}>
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
-                  {col.label}
-                </Text>
-              </View>
-            ))}
-            <View style={{ width: 36 }} />
-          </View>
-          {rows.map((row, rIdx) => (
-            <View
-              key={rIdx}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                borderTopWidth: rIdx === 0 ? 0 : StyleSheet.hairlineWidth,
-                borderTopColor: theme.colors.border,
-              }}
-            >
-              {columns.map((col) => {
-                const cellVal = row[col.key] ?? null;
-                if (col.type === "boolean") {
-                  return (
-                    <Pressable
-                      key={col.key}
-                      onPress={() => setValue(binding.name, setCell(rows, rIdx, col.key, !cellVal))}
-                      style={{ width: 130, paddingHorizontal: 8, paddingVertical: 6 }}
-                    >
-                      <CheckBox checked={Boolean(cellVal)} />
-                    </Pressable>
-                  );
-                }
-                return (
-                  <View key={col.key} style={{ width: 130, paddingHorizontal: 6, paddingVertical: 4 }}>
-                    <TextInput
-                      defaultValue={cellVal === null ? "" : String(cellVal)}
-                      onChangeText={(txt) => {
-                        if (col.type === "number") {
-                          const parsed = parseNumberInput(txt);
-                          if (parsed !== undefined) {
-                            setValue(binding.name, setCell(rows, rIdx, col.key, parsed));
-                          }
-                        } else {
-                          setValue(binding.name, setCell(rows, rIdx, col.key, txt));
-                        }
-                      }}
-                      style={{
-                        color: theme.colors.foreground,
-                        fontSize: 12.5,
-                        paddingHorizontal: 6,
-                        paddingVertical: 4,
-                        borderRadius: 4,
-                        backgroundColor: theme.colors.surface2,
-                      }}
-                    />
-                  </View>
-                );
-              })}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, fontWeight: "600" }}>
+                Row {rIdx + 1}
+              </Text>
               <Pressable
                 onPress={() => setValue(binding.name, rows.filter((_, i) => i !== rIdx))}
-                style={{ width: 36, alignItems: "center", justifyContent: "center" }}
+                style={{ paddingHorizontal: 6, paddingVertical: 2 }}
               >
                 <Icon name="Trash2" size={13} color={theme.colors.foregroundMuted} />
               </Pressable>
             </View>
+            {columns.map((col) => (
+              <View key={col.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Text
+                  style={{
+                    color: theme.colors.foregroundMuted,
+                    fontSize: 11.5,
+                    fontWeight: "600",
+                    width: 88,
+                    flexShrink: 0,
+                  }}
+                >
+                  {col.label}
+                </Text>
+                <View style={{ flex: 1, minWidth: 0 }}>{renderCellInput(row, rIdx, col)}</View>
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+    ) : (
+      <View style={gridBoxStyle}>
+        <View
+          style={{
+            flexDirection: "row",
+            backgroundColor: theme.colors.surface2,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: theme.colors.border,
+          }}
+        >
+          {columns.map((col) => (
+            <View key={col.key} style={colStyle}>
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600", flexShrink: 1 }}>
+                {col.label}
+              </Text>
+            </View>
           ))}
+          <View style={{ width: 32 }} />
         </View>
-      </ScrollView>
+        {rows.map((row, rIdx) => (
+          <View
+            key={rIdx}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              borderTopWidth: rIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
+            }}
+          >
+            {columns.map((col) => (
+              <View key={col.key} style={colStyle}>
+                {renderCellInput(row, rIdx, col)}
+              </View>
+            ))}
+            <Pressable
+              onPress={() => setValue(binding.name, rows.filter((_, i) => i !== rIdx))}
+              style={{ width: 32, alignItems: "center", justifyContent: "center" }}
+            >
+              <Icon name="Trash2" size={13} color={theme.colors.foregroundMuted} />
+            </Pressable>
+          </View>
+        ))}
+      </View>
+    );
+
+  return (
+    <View style={{ gap: 6 }}>
+      <FieldLabel label={label} />
+      {effectiveMode === "scroll" ? <ScrollView horizontal>{tableContent}</ScrollView> : tableContent}
       <Pressable
         onPress={() => setValue(binding.name, [...rows, blankRow(columns)])}
         style={{

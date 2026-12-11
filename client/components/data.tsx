@@ -30,49 +30,64 @@ import {
 } from "../../shared/logic/values";
 import { ErrorLine, RenderNode } from "../node-renderer";
 import { InTableContext, propsKey, toneColor, usePersistedState, useUiRuntime } from "../runtime";
+import { resolveTableLayout } from "../../shared/settings";
 import { hasOwnNumber } from "../../shared/logic/reply";
 import { useItemFeedback } from "./feedback";
 
+function TableCellContent({
+  cell,
+  foreground,
+  emphasized = false,
+}: {
+  cell: unknown;
+  foreground: string;
+  emphasized?: boolean;
+}) {
+  if (isNode(cell)) {
+    return (
+      <View style={{ maxWidth: "100%", flexShrink: 1 }}>
+        <RenderNode node={cell} />
+      </View>
+    );
+  }
+  return (
+    <Text
+      selectable
+      style={{
+        color: foreground,
+        fontSize: 12.5,
+        fontWeight: emphasized ? "600" : "400",
+        flexShrink: 1,
+      }}
+    >
+      {text(cell)}
+    </Text>
+  );
+}
+
 export function Table({ props }: { props: Props }) {
-  const { theme, compact } = useUiRuntime();
+  const { theme, compact, mobileTableLayout } = useUiRuntime();
   const columns = list(props.columns).map((col) => {
     const rec = asRecord(col);
     return rec ? text(rec.label ?? rec.key) : text(col);
   });
   const rows = list(props.rows);
   const feedback = useItemFeedback(`table:${propsKey(props.rows)}`, { comments: props.comments === true, editable: false });
+  const layoutMode = resolveTableLayout(compact, mobileTableLayout, columns.length);
+  const effectiveMode = layoutMode === "stack" && rows.length === 0 ? "wrap" : layoutMode;
 
-  return (
-    <InTableContext.Provider value={true}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={!compact}>
-        <View
-          style={{
-            borderRadius: 8,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-            overflow: "hidden",
-            minWidth: "100%",
-          }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              backgroundColor: theme.colors.surface2,
-              borderBottomWidth: StyleSheet.hairlineWidth,
-              borderBottomColor: theme.colors.border,
-            }}
-          >
-            {columns.map((col, idx) => (
-              <View
-                key={`${col}:${idx}`}
-                style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
-              >
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
-                  {col}
-                </Text>
-              </View>
-            ))}
-          </View>
+  const boxStyle = {
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.colors.border,
+    overflow: "hidden" as const,
+    ...(effectiveMode === "scroll" ? { minWidth: "100%" as const } : { width: "100%" as const }),
+  };
+
+  if (effectiveMode === "stack") {
+    return (
+      <InTableContext.Provider value={true}>
+        <View style={boxStyle}>
           {rows.map((row, rIdx) => {
             const rec = asRecord(row);
             const cells = Array.isArray(row)
@@ -86,35 +101,105 @@ export function Table({ props }: { props: Props }) {
               <View
                 key={rIdx}
                 style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 9,
+                  gap: 6,
+                  backgroundColor: rIdx % 2 === 1 ? theme.colors.surface2 : undefined,
                   borderTopWidth: rIdx === 0 ? 0 : StyleSheet.hairlineWidth,
                   borderTopColor: theme.colors.border,
                 }}
               >
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                {columns.map((_, cIdx) => {
-                  const cell = cells[cIdx];
-                  return (
-                    <View
-                      key={cIdx}
-                      style={{ flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }}
+                {columns.map((col, cIdx) => (
+                  <View key={`${col}:${cIdx}`} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+                    <Text
+                      style={{
+                        color: theme.colors.foregroundMuted,
+                        fontSize: 11.5,
+                        fontWeight: "600",
+                        width: 88,
+                        flexShrink: 0,
+                        paddingTop: 1,
+                      }}
                     >
-                      {isNode(cell) ? (
-                        <RenderNode node={cell} />
-                      ) : (
-                        <Text selectable style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
-                          {text(cell)}
-                        </Text>
-                      )}
+                      {col}
+                    </Text>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <TableCellContent cell={cells[cIdx]} foreground={theme.colors.foreground} emphasized={cIdx === 0} />
                     </View>
-                  );
-                })}
-              </View>
-              {controls ? <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>{controls}</View> : null}
+                  </View>
+                ))}
+                {controls ? <View style={{ paddingTop: 2 }}>{controls}</View> : null}
               </View>
             );
           })}
         </View>
-      </ScrollView>
+      </InTableContext.Provider>
+    );
+  }
+
+  const cellStyle =
+    effectiveMode === "scroll"
+      ? { flex: 1, minWidth: 110, paddingHorizontal: 10, paddingVertical: 8 }
+      : { flex: 1, minWidth: 0, paddingHorizontal: 8, paddingVertical: 7 };
+
+  const grid = (
+    <View style={boxStyle}>
+      <View
+        style={{
+          flexDirection: "row",
+          backgroundColor: theme.colors.surface2,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: theme.colors.border,
+        }}
+      >
+        {columns.map((col, idx) => (
+          <View key={`${col}:${idx}`} style={cellStyle}>
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600", flexShrink: 1 }}>
+              {col}
+            </Text>
+          </View>
+        ))}
+      </View>
+      {rows.map((row, rIdx) => {
+        const rec = asRecord(row);
+        const cells = Array.isArray(row)
+          ? row
+          : rec
+            ? columns.map((c) => rec[c] ?? null)
+            : [row];
+        const first = isNode(cells[0]) ? "" : text(cells[0]);
+        const controls = feedback.controls(rIdx, `row ${rIdx + 1}${first ? ` (${first})` : ""}`, {});
+        return (
+          <View
+            key={rIdx}
+            style={{
+              borderTopWidth: rIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: effectiveMode === "wrap" ? "flex-start" : "center" }}>
+              {columns.map((_, cIdx) => (
+                <View key={cIdx} style={cellStyle}>
+                  <TableCellContent cell={cells[cIdx]} foreground={theme.colors.foreground} />
+                </View>
+              ))}
+            </View>
+            {controls ? <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>{controls}</View> : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+
+  return (
+    <InTableContext.Provider value={true}>
+      {effectiveMode === "scroll" ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={!compact}>
+          {grid}
+        </ScrollView>
+      ) : (
+        grid
+      )}
     </InTableContext.Provider>
   );
 }
